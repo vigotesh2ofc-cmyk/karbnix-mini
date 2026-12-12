@@ -29,7 +29,6 @@ def entrenar_modelos_karbnix():
 modelo_precio, modelo_peso = entrenar_modelos_karbnix()
 SHEETS_URL = st.secrets.get("SHEETS_URL", "")
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", "")
-
 def obtener_folios():
     if not SHEETS_URL:
         return []
@@ -37,11 +36,16 @@ def obtener_folios():
         res = requests.get(SHEETS_URL, timeout=10)
         if res.status_code == 200:
             data = res.json()
-            return data if isinstance(data, list) else data.get("data", [])
+            if isinstance(data, dict) and "data" in data:
+                data = data["data"]
+            if isinstance(data, list) and len(data) > 1 and isinstance(data[0], list):
+                headers = [str(h).strip() for h in data[0]]
+                return [dict(zip(headers, row)) for row in data[1:] if any(row)]
+            elif isinstance(data, list) and len(data) > 0 and isinstance(data[0], dict):
+                return data
     except Exception:
         pass
     return []
-
 folios_actuales = obtener_folios()
 reparados = [f for f in folios_actuales if str(f.get("Estado", "")).strip().lower() == "reparado"]
 total_autos = len(reparados)
