@@ -6,8 +6,8 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
+import requests
 import json
-import os
 from datetime import datetime
 
 st.set_page_config(page_title="KarbnixMini | IA AutoTech", page_icon="🌍", layout="centered")
@@ -76,14 +76,31 @@ def entrenar_ia_karbnix():
 
 modelo_precio, modelo_peso = entrenar_ia_karbnix()
 
-DB_FILE = "folios_karbnix.csv"
-if not os.path.exists(DB_FILE):
-    pd.DataFrame(columns=["Folio", "Fecha", "Vehiculo", "Dano", "Presupuesto_MXN", "CO2_kg", "Residuos_kg", "Estado", "Contacto"]).to_csv(DB_FILE, index=False)
+SHEETS_URL = st.secrets.get("SHEETS_URL", "")
+api_key = st.secrets.get("GEMINI_API_KEY", "")
 
-df = pd.read_csv(DB_FILE)
-reparados = df[df["Estado"] == "Reparado"]
-total_autos = len(reparados)
-total_co2 = reparados["CO2_kg"].sum() if total_autos > 0 else 0
+if not api_key or not SHEETS_URL:
+    st.warning("⚠️ Verifica que GEMINI_API_KEY y SHEETS_URL estén en los Secrets de Streamlit.")
+    st.stop()
+
+def leer_folios():
+    try:
+        r = requests.get(SHEETS_URL, timeout=10)
+        datos = r.json()
+        if len(datos) > 1:
+            return pd.DataFrame(datos[1:], columns=datos[0])
+    except:
+        pass
+    return pd.DataFrame(columns=["Folio", "Fecha", "Vehiculo", "Dano", "Presupuesto_MXN", "CO2_kg", "Residuos_kg", "Estado", "Contacto"])
+
+df = leer_folios()
+if len(df) > 0:
+    df["CO2_kg"] = pd.to_numeric(df["CO2_kg"], errors="coerce").fillna(0)
+    reparados = df[df["Estado"] == "Reparado"]
+    total_autos = len(reparados)
+    total_co2 = reparados["CO2_kg"].sum()
+else:
+    total_autos, total_co2 = 0, 0
 
 st.title("🌍 KarbnixMini")
 st.caption("Inteligencia Artificial Propia de Economía Circular Automotriz • Jalisco, México")
@@ -95,13 +112,7 @@ st.markdown(f"""
     </div>
 """, unsafe_allow_html=True)
 
-api_key = st.secrets.get("GEMINI_API_KEY", "")
-if not api_key:
-    st.warning("⚠️ Falta configurar la GEMINI_API_KEY en los Secrets de Streamlit.")
-    st.stop()
-
 client = genai.Client(api_key=api_key)
-
 tab_cliente, tab_admin = st.tabs(["🔧 Diagnóstico Inteligente", "🔐 Panel Admin (José)"])
 
 with tab_cliente:
@@ -164,7 +175,8 @@ with tab_cliente:
                 res_final = client.models.generate_content(model="gemini-2.5-flash", contents=prompt_final)
 
                 folio = f"KBX-{len(df) + 1:03d}"
-                nuevo_reg = pd.DataFrame([{
+                payload = {
+                    "accion": "nuevo",
                     "Folio": folio,
                     "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
                     "Vehiculo": f"{vehiculo} {anio}",
@@ -172,13 +184,11 @@ with tab_cliente:
                     "Presupuesto_MXN": round(costo_ia, 2),
                     "CO2_kg": round(co2_evitado, 1),
                     "Residuos_kg": round(residuos_evitados, 1),
-                    "Estado": "Cotizado",
                     "Contacto": contacto
-                }])
-                df = pd.concat([df, nuevo_reg], ignore_index=True)
-                df.to_csv(DB_FILE, index=False)
+                }
+                requests.post(SHEETS_URL, json=payload, timeout=10)
 
-                st.success(f"✅ Folio Generado: **{folio}** (Estado: Cotizado - Nivel 1)")
+                st.success(f"✅ Folio Generado: **{folio}** (Guardado en la nube - Nivel 1)")
                 st.markdown(res_final.text)
                 st.info("📌 *Este impacto es una simulación (Nivel 1). Se sumará al Contador Global Verificado de Karbnix cuando el taller certificado confirme la entrega.*")
 
@@ -190,9 +200,5 @@ with tab_admin:
         if len(df) > 0:
             f_sel = st.selectbox("Selecciona Folio:", df["Folio"].tolist())
             est_sel = st.selectbox("Cambiar Estado a:", ["Cotizado", "En Taller", "Reparado"])
-            if st.button("Actualizar Estado"):
-                df.loc[df["Folio"] == f_sel, "Estado"] = est_sel
-                df.to_csv(DB_FILE, index=False)
-                st.success(f"Folio {f_sel} actualizado a '{est_sel}'.")
-    elif pwd:
-        st.error("Contraseña incorrecta.")
+            if st.button("Actualizar Estado en Google Sheets"):
+                requests.post(SHEETS_URL, json={"accion": "actualizar", "Folio": f_sel, "Estado": est_sel}, timeout=10)
