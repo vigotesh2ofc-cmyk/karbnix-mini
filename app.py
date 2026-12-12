@@ -204,3 +204,9 @@ with tab_admin:
             f_sel = st.selectbox("Selecciona Folio:", df["Folio"].tolist())
             est_sel = st.selectbox("Cambiar Estado a:", ["Cotizado", "En Taller", "Reparado"])
             if st.button("Actualizar Estado en Google Sheets"):
+                            requests.post(SHEETS_URL, json={"accion": "actualizar", "Folio": f_sel, "Estado": est_sel}, timeout=10)
+                st.success(f"Folio {f_sel} actualizado a '{est_sel}'.")
+    elif pwd:
+        st.error("Contraseña incorrecta.")
+
+
