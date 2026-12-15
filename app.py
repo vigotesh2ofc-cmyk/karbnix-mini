@@ -359,6 +359,7 @@ with tab_app:
                             pass
                     st.success(f"¡Solicitud registrada con folio **{folio_c}**! Un asesor de Karbnix te contactará por WhatsApp.")
 
+
 with tab_admin:
     st.subheader("Verificación de Reparaciones y Ventas (Nivel 2)")
     pwd = st.text_input("Contraseña de Administrador", type="password")
@@ -366,4 +367,25 @@ with tab_admin:
         if pwd == ADMIN_PASSWORD:
             st.success("Acceso autorizado, José.")
             if not folios_actuales:
+                st.info("Aún no hay folios registrados.")
+            else:
+                st.dataframe(pd.DataFrame(folios_actuales), use_container_width=True)
+                pendientes = [f.get("Folio") for f in folios_actuales if str(f.get("Estado", "")).strip().lower() != "reparado"]
+                if pendientes:
+                    folio_sel = st.selectbox("Folio a confirmar como Reparado / Cerrado:", pendientes)
+                    if st.button("✅ Confirmar y Sumar al Marcador Global"):
+                        try:
+                            upd = requests.post(SHEETS_URL, json={"accion": "actualizar", "Folio": folio_sel, "Estado": "Reparado"}, timeout=12)
+                            if upd.status_code == 200:
+                                st.success(f"¡Folio {folio_sel} actualizado!")
+                                time.sleep(1.5)
+                                st.rerun()
+                            else:
+                                st.error("Error al actualizar en Google Sheets.")
+                        except Exception as e:
+                            st.error(f"Error de conexión: {e}")
+                else:
+                    st.info("Todos los folios ya están confirmados.")
+        else:
+            st.error("Contraseña incorrecta.")
 
