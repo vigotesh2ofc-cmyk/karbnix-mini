@@ -5,6 +5,7 @@ from sklearn.ensemble import RandomForestRegressor
 import requests
 from datetime import datetime
 import time
+import re
 
 st.set_page_config(page_title="KarbnixMini | AutoTech Circular Jalisco", page_icon="🌍", layout="centered")
 
@@ -58,8 +59,12 @@ total_residuos = sum(float(f.get("Residuos_kg", 0) or 0) for f in reparados)
 
 if "modo_karbnix" not in st.session_state:
     st.session_state.modo_karbnix = "inicio"
+if "chat_reparar" not in st.session_state:
+    st.session_state.chat_reparar = []
+if "ultimo_diagnostico" not in st.session_state:
+    st.session_state.ultimo_diagnostico = None
 
-st.title("🌍 KarbnixMini")
+st.title("🌍 KarbnixMini IA")
 st.caption("Inteligencia Artificial de Economía Circular Automotriz • Guadalajara & Zapopan, Jalisco")
 
 with st.container(border=True):
@@ -76,28 +81,34 @@ tab_app, tab_admin = st.tabs(["🚀 Portal KarbnixMini IA", "🔐 Panel Admin (J
 
 with tab_app:
     if st.session_state.modo_karbnix == "inicio":
-        st.subheader("¿En qué quieres que se enfoque KarbnixMini hoy?")
-        st.write("Elige una opción para comenzar:")
+        with st.chat_message("assistant", avatar="🌍"):
+            st.markdown("¡Hola! Qué gusto saludarte 👋 Soy **KarbnixMini**, tu guía automotriz en **Guadalajara y Zapopan**. Estoy aquí para ayudarte a cuidar tu bolsillo y evitar contaminación innecesaria. **¿En qué quieres que nos enfoquemos hoy?**")
+
         col_a, col_b = st.columns(2)
         with col_a:
             with st.container(border=True):
                 st.markdown("### 🔧 Arreglar mi Carro")
-                st.write("Diagnóstico mecánico y de hojalatería con precios reales en Jalisco, explicación técnica y cálculo de ahorro ecológico.")
+                st.write("Diagnóstico mecánico y de hojalatería con precios reales en Jalisco, explicación técnica, chat de dudas y cálculo de ahorro ecológico.")
                 if st.button("Diagnosticar y Cotizar", use_container_width=True):
                     st.session_state.modo_karbnix = "reparar"
                     st.rerun()
         with col_b:
             with st.container(border=True):
                 st.markdown("### 🚗 Comprar un Carro")
-                st.write("Asesoría inteligente con inventario verificado de talleres y lotes aliados en la ZMG. Precios justos y cero fraude.")
+                st.write("Platica conmigo en buen plan para recomendarte autos verificados por nuestros talleres y socios aliados en la ZMG, con enlace directo a nuestra tienda.")
                 if st.button("Buscar Auto en la ZMG", use_container_width=True):
                     st.session_state.modo_karbnix = "comprar"
                     st.rerun()
 
     elif st.session_state.modo_karbnix == "reparar":
-        if st.button("← Cambiar de modo (Ir a Comprar Carro)"):
+        nav1, nav2 = st.columns(2)
+        if nav1.button("← Cambiar de modo (Volver al inicio)"):
             st.session_state.modo_karbnix = "inicio"
             st.rerun()
+        nav2.link_button("🚗 Ir a Tienda Karbnix Autos", "https://streamlit.app", use_container_width=True)
+
+        with st.chat_message("assistant", avatar="🌍"):
+            st.markdown("¡Va! Llena esta ficha rápida con los datos de tu carro y cuéntame libremente qué falla notas. En cuanto le des al botón verde, te explico qué tiene, te doy tu presupuesto realista en Jalisco y nos quedamos platicando aquí abajo por si tienes dudas.")
 
         st.subheader("🔧 Diagnóstico Mecánico y Hojalatería Circular")
         with st.form("form_karbnix"):
@@ -142,7 +153,6 @@ with tab_app:
                 precio_est = float(modelo_precio.predict(entrada)[0])
                 peso_res = float(modelo_peso.predict(entrada)[0])
 
-                # Ajuste realista por año y fallas combinadas escritas en texto libre
                 if anio < 2008 and cat_real != "Deportivo_Lujo":
                     precio_est *= 0.78
                 explicacion = []
@@ -155,6 +165,8 @@ with tab_app:
                 if "rin" in d_lower or "llanta" in d_lower:
                     explicacion.append("Posible rectificación o reemplazo de rin más alineación y balanceo.")
                     precio_est += (1500 if cat_real != "Deportivo_Lujo" else 35000)
+                if "freno" in d_lower or "balata" in d_lower or "chilla" in d_lower:
+                    explicacion.append("Desgaste en balatas o rectificado de discos; revisión preventiva clave para frenado seguro.")
                 if not explicacion:
                     explicacion.append(f"Inspección técnica en {zona.lower()} con reemplazo selectivo de componentes dañados para evitar desecho prematuro.")
 
@@ -190,67 +202,162 @@ with tab_app:
                     except Exception:
                         pass
 
-                st.success(f"¡Diagnóstico completado! Tu Folio Único es: **{folio_id}**")
-                with st.container(border=True):
-                    st.markdown(f"### 📋 Resumen Técnico — Folio {folio_id}")
-                    st.write(f"**Vehículo:** {vehiculo} ({anio}) • Segmento: {cat_real}")
-                    st.write(f"**¿Qué tiene tu vehículo?** {' '.join(explicacion)}")
-                    st.write(f"**Presupuesto Realista en Jalisco:** **${p_min:,} - ${p_max:,} MXN**")
-                    st.write(f"**Taller Asignado:** {taller}")
-                    st.divider()
-                    m1, m2 = st.columns(2)
-                    m1.metric("CO₂ que evitarás emitir", f"{co2_ahorrado} kg")
-                    m2.metric("Residuos evitados", f"{res_ahorrado} kg")
-                if guardado_ok:
-                    st.caption("✅ Folio guardado en Google Sheets y enviado a tu Gmail.")
-                else:
-                    st.caption("⚠️ Revisa la conexión de SHEETS_URL.")
+                st.session_state.ultimo_diagnostico = {
+                    "folio": folio_id, "vehiculo": f"{vehiculo.strip()} ({anio})",
+                    "cat": cat_real, "zona": zona, "sev": severidad,
+                    "explicacion": " ".join(explicacion),
+                    "precio": f"${p_min:,} - ${p_max:,} MXN",
+                    "taller": taller, "co2": co2_ahorrado, "res": res_ahorrado,
+                    "ok": guardado_ok
+                }
+                st.session_state.chat_reparar = [
+                    {"role": "assistant", "content": f"¡Listo! Ya analicé tu **{vehiculo.strip()} ({anio})** y registré tu folio **{folio_id}** en nuestra base de datos. En resumen: {' '.join(explicacion)} El presupuesto estimado en Jalisco es de **${p_min:,} - ${p_max:,} MXN** en **{taller}**. ¿Tienes alguna duda sobre si puedes manejarlo así o cuánto tarda la reparación?"}
+                ]
 
+
+        if st.session_state.ultimo_diagnostico:
+            d = st.session_state.ultimo_diagnostico
+            st.success(f"¡Diagnóstico completado! Tu Folio Único es: **{d['folio']}**")
+            with st.container(border=True):
+                st.markdown(f"### 📋 Resumen Técnico — Folio {d['folio']}")
+                st.write(f"**Vehículo:** {d['vehiculo']} • Segmento: {d['cat']}")
+                st.write(f"**¿Qué tiene tu vehículo?** {d['explicacion']}")
+                st.write(f"**Presupuesto Realista en Jalisco:** **{d['precio']}**")
+                st.write(f"**Taller Asignado:** {d['taller']}")
+                st.divider()
+                m1, m2 = st.columns(2)
+                m1.metric("CO₂ que evitarás emitir", f"{d['co2']} kg")
+                m2.metric("Residuos evitados", f"{d['res']} kg")
+            if d["ok"]:
+                st.caption("✅ Folio guardado en Google Sheets y enviado a tu Gmail.")
+            else:
+                st.caption("⚠️ Revisa la conexión de SHEETS_URL.")
+
+            st.markdown("#### 💬 Platica con KarbnixMini sobre tu diagnóstico")
+            for msg in st.session_state.chat_reparar:
+                with st.chat_message(msg["role"], avatar="🌍" if msg["role"] == "assistant" else "🧑"):
+                    st.markdown(msg["content"])
+
+            duda = st.chat_input("Escríbeme cualquier duda sobre tu falla (ej. ¿Puedo circular así? ¿Cuánto tarda?)...")
+            if duda:
+                st.session_state.chat_reparar.append({"role": "user", "content": duda})
+                dl = duda.lower()
+                if "manejar" in dl or "circular" in dl or "andar" in dl or "peligro" in dl:
+                    if d["sev"] == 3 or "Frenos" in d["zona"] or "Motor" in d["zona"]:
+                        resp_ia = f"Por seguridad, como tu **{d['vehiculo']}** tiene severidad **{d['sev']}/3** en **{d['zona']}**, te sugiero llevarlo despacio directo al **{d['taller']}** o pedir grúa corta para no dañar más piezas."
+                    else:
+                        resp_ia = f"Sí puedes moverlo en trayectos cortos con precaución rumbo al **{d['taller']}**, evitando baches fuertes mientras lo revisan."
+                elif "tarda" in dl or "tiempo" in dl or "dias" in dl or "días" in dl:
+                    resp_ia = f"En nuestros talleres aliados de Guadalajara y Zapopan, una reparación de **{d['zona']}** (severidad {d['sev']}/3) suele quedar lista en **1 a 2 días hábiles**."
+                elif "garantia" in dl or "garantía" in dl:
+                    resp_ia = f"Todos los talleres aliados en la red **Karbnix** dan garantía por escrito en mano de obra y refacciones, respaldada con tu folio **{d['folio']}**."
+                else:
+                    resp_ia = f"¡Claro! Tu folio **{d['folio']}** ya está registrado con el **{d['taller']}**. En breve te escribimos al contacto que dejaste para coordinar tu cita."
+                st.session_state.chat_reparar.append({"role": "assistant", "content": resp_ia})
+                st.rerun()
 
     elif st.session_state.modo_karbnix == "comprar":
         if st.button("← Cambiar de modo (Ir a Arreglar mi Carro)"):
             st.session_state.modo_karbnix = "inicio"
             st.rerun()
 
-        st.subheader("🚗 Asesor Karbnix — Compra de Autos Verificados en la ZMG")
-        st.write("Conectamos compradores en Guadalajara y Zapopan con autos revisados mecánicamente por nuestros talleres y socios aliados.")
+        st.subheader("💬 Asesor KarbnixMini — Compra de Autos Verificados en la ZMG")
+        st.caption("Platica conmigo en buen plan y te recomiendo las mejores opciones disponibles en nuestra tienda de autos verificados.")
 
         catalogo_zmg = [
-            {"Auto": "Nissan Versa Sense 2019", "Tipo": "Sedan / Uber / Diario", "Precio_MXN": 182000, "Zona": "Zapopan Centro", "CO2_Ahorrado_kg": 1850},
-            {"Auto": "Honda Civic EX 2017", "Tipo": "Sedan Deportivo / Ciudad", "Precio_MXN": 235000, "Zona": "Guadalajara Minerva", "CO2_Ahorrado_kg": 2100},
-            {"Auto": "Ford F-150 XLT 2012", "Tipo": "Pickup / Trabajo", "Precio_MXN": 215000, "Zona": "Periférico Sur / Tlaquepaque", "CO2_Ahorrado_kg": 2900},
-            {"Auto": "Mazda CX-5 Sport 2018", "Tipo": "SUV Familiar", "Precio_MXN": 289000, "Zona": "Zapopan Patria", "CO2_Ahorrado_kg": 2450}
+            {"id": "CAR-001", "auto": "Nissan Versa Sense 2019", "tipo": "Sedan / Uber / Diario", "precio": 182000, "zona": "Zapopan Centro", "dist": "Taller Aliado Patria", "co2": 1850, "tags": "economico sedan barato uber plataforma ciudad versa nissan", "foto": ""},
+            {"id": "CAR-002", "auto": "Honda Civic EX 2017", "tipo": "Sedan Deportivo / Ciudad", "precio": 235000, "zona": "Guadalajara Minerva", "dist": "Seminuevos Minerva", "co2": 2100, "tags": "sedan deportivo bonito ciudad honda civic", "foto": ""},
+            {"id": "CAR-003", "auto": "Ford F-150 XLT 2012", "tipo": "Pickup / Trabajo", "precio": 215000, "zona": "Periférico Sur / Tlaquepaque", "dist": "Lote Aliado Sur", "co2": 2900, "tags": "camioneta pickup trabajo carga ford f150 f-150", "foto": ""},
+            {"id": "CAR-004", "auto": "Mazda CX-5 Sport 2018", "tipo": "SUV Familiar", "precio": 289000, "zona": "Zapopan Patria", "dist": "Taller Aliado Patria", "co2": 2450, "tags": "suv camioneta familiar amplia mazda cx5 cx-5", "foto": ""}
         ]
-        st.dataframe(pd.DataFrame(catalogo_zmg), use_container_width=True, hide_index=True)
 
-        with st.form("form_compra_karbnix"):
-            busqueda = st.text_input("¿Qué carro estás buscando o qué presupuesto tienes?", placeholder="Ej. Busco un sedán ahorrador de menos de $200,000 o una camioneta de trabajo...")
-            contacto_compra = st.text_input("Tu WhatsApp o Correo para enviarte opciones y agendar prueba de manejo", placeholder="Ej. 33 1234 5678")
-            enviar_compra = st.form_submit_button("Solicitar Asesoría y Opciones en la ZMG")
+        if "chat_compra" not in st.session_state:
+            st.session_state.chat_compra = [
+                {"role": "assistant", "content": "¡Hola! Qué gusto saludarte 👋 Estoy aquí para ayudarte a encontrar un buen carro verificado en Guadalajara o Zapopan. Cuéntame: **¿qué carro buscas** (sedán ahorrador, camioneta de trabajo, SUV) y **más o menos qué presupuesto tienes**?"}
+            ]
 
-        if enviar_compra:
-            if not busqueda.strip() or not contacto_compra.strip():
-                st.warning("Escribe qué auto buscas y tu WhatsApp o correo para contactarte.")
+        for msg in st.session_state.chat_compra:
+            with st.chat_message(msg["role"], avatar="🌍" if msg["role"] == "assistant" else "🧑"):
+                st.markdown(msg["content"])
+                if "autos_rec" in msg and msg["autos_rec"]:
+                    for car in msg["autos_rec"]:
+                        with st.container(border=True):
+                            if car["foto"]:
+                                st.image(car["foto"], use_container_width=True)
+                            st.markdown(f"**🚗 {car['auto']}** — **${car['precio']:,} MXN**")
+                            st.caption(f"📍 {car['zona']} • 🏪 {car['dist']} • 🌱 Ahorro: {car['co2']:,} kg CO₂")
+                    st.link_button("👉 Ver fotos y apartar en nuestra tienda Karbnix Autos", "https://streamlit.app", use_container_width=True)
+
+        prompt_compra = st.chat_input("Dime qué carro buscas o cuánto piensas invertir...")
+        if prompt_compra:
+            st.session_state.chat_compra.append({"role": "user", "content": prompt_compra})
+            txt = prompt_compra.lower()
+
+            nums = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", txt)]
+            presupuesto_max = None
+            for n in nums:
+                if n >= 50000:
+                    presupuesto_max = n
+                elif 50 <= n <= 900 and "mil" in txt:
+                    presupuesto_max = n * 1000
+
+            coincidencias = []
+            for c in catalogo_zmg:
+                score = 0
+                for palabra in txt.split():
+                    if len(palabra) > 2 and palabra in c["tags"]:
+                        score += 2
+                if presupuesto_max and c["precio"] <= (presupuesto_max * 1.15):
+                    score += 3
+                if score > 0:
+                    coincidencias.append((score, c))
+
+            coincidencias.sort(key=lambda x: x[0], reverse=True)
+            recomendados = [item[1] for item in coincidencias[:2]]
+
+            if recomendados:
+                nombres = " y el ".join([f"**{r['auto']}**" for r in recomendados])
+                respuesta = f"¡Ya sé cuál carro te queda al cien! 🎯 Revisando el inventario de nuestros distribuidores aliados en la ZMG, te recomiendo el {nombres}. Aquí te dejo la ficha rápida; pícala al botón verde para entrar a nuestra tienda **Karbnix Autos** y ver todas las fotos:"
             else:
-                folio_c = f"KBX-V{len(folios_actuales) + 1:03d}"
-                payload_compra = {
-                    "accion": "nuevo",
-                    "Folio": folio_c,
-                    "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                    "Vehiculo": f"COMPRA: {busqueda.strip()}",
-                    "Dano": "Intermediación Venta Auto Aliado ZMG (3%)",
-                    "Presupuesto_MXN": "Por cotizar con lote/taller aliado",
-                    "CO2_kg": 2100.0,
-                    "Residuos_kg": 1150.0,
-                    "Estado": "Cotizado",
-                    "Contacto": contacto_compra.strip()
-                }
-                if SHEETS_URL:
-                    try:
-                        requests.post(SHEETS_URL, json=payload_compra, timeout=12)
-                    except Exception:
-                        pass
-                st.success(f"¡Solicitud registrada con folio **{folio_c}**! Un asesor de Karbnix te contactará por WhatsApp con autos verificados en Guadalajara/Zapopan.")
+                recomendados = catalogo_zmg[:2]
+                respuesta = "¡Entendido! Te muestro dos opciones verificadas que tenemos ahorita en Guadalajara y Zapopan para que las cheques, o entra directo a nuestra tienda **Karbnix Autos** para ver todo el catálogo y filtrar por distribuidor:"
+
+            st.session_state.chat_compra.append({
+                "role": "assistant",
+                "content": respuesta,
+                "autos_rec": recomendados
+            })
+            st.rerun()
+
+        with st.expander("📋 O si prefieres, déjanos tu pedido directo aquí"):
+            with st.form("form_compra_karbnix"):
+                busqueda = st.text_input("¿Qué carro estás buscando o qué presupuesto tienes?", placeholder="Ej. Busco un sedán ahorrador de menos de $200,000...")
+                contacto_compra = st.text_input("Tu WhatsApp o Correo", placeholder="Ej. 33 1234 5678")
+                enviar_compra = st.form_submit_button("Solicitar Asesoría en la ZMG")
+
+            if enviar_compra:
+                if not busqueda.strip() or not contacto_compra.strip():
+                    st.warning("Escribe qué auto buscas y tu WhatsApp o correo para contactarte.")
+                else:
+                    folio_c = f"KBX-V{len(folios_actuales) + 1:03d}"
+                    payload_compra = {
+                        "accion": "nuevo",
+                        "Folio": folio_c,
+                        "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                        "Vehiculo": f"COMPRA: {busqueda.strip()}",
+                        "Dano": "Intermediación Venta Auto Aliado ZMG (3%)",
+                        "Presupuesto_MXN": "Por cotizar con lote/taller aliado",
+                        "CO2_kg": 2100.0,
+                        "Residuos_kg": 1150.0,
+                        "Estado": "Cotizado",
+                        "Contacto": contacto_compra.strip()
+                    }
+                    if SHEETS_URL:
+                        try:
+                            requests.post(SHEETS_URL, json=payload_compra, timeout=12)
+                        except Exception:
+                            pass
+                    st.success(f"¡Solicitud registrada con folio **{folio_c}**! Un asesor de Karbnix te contactará por WhatsApp.")
 
 with tab_admin:
     st.subheader("Verificación de Reparaciones y Ventas (Nivel 2)")
@@ -259,25 +366,4 @@ with tab_admin:
         if pwd == ADMIN_PASSWORD:
             st.success("Acceso autorizado, José.")
             if not folios_actuales:
-                st.info("Aún no hay folios registrados.")
-            else:
-                st.dataframe(pd.DataFrame(folios_actuales), use_container_width=True)
-                pendientes = [f.get("Folio") for f in folios_actuales if str(f.get("Estado", "")).strip().lower() != "reparado"]
-                if pendientes:
-                    folio_sel = st.selectbox("Folio a confirmar como Reparado / Cerrado:", pendientes)
-                    if st.button("✅ Confirmar y Sumar al Marcador Global"):
-                        try:
-                            upd = requests.post(SHEETS_URL, json={"accion": "actualizar", "Folio": folio_sel, "Estado": "Reparado"}, timeout=12)
-                            if upd.status_code == 200:
-                                st.success(f"¡Folio {folio_sel} actualizado!")
-                                time.sleep(1.5)
-                                st.rerun()
-                            else:
-                                st.error("Error al actualizar en Google Sheets.")
-                        except Exception as e:
-                            st.error(f"Error de conexión: {e}")
-                else:
-                    st.info("Todos los folios ya están confirmados.")
-        else:
-            st.error("Contraseña incorrecta.")
 
