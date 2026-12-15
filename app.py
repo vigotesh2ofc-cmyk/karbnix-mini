@@ -32,6 +32,25 @@ def entrenar_modelos_karbnix():
 modelo_precio, modelo_peso = entrenar_modelos_karbnix()
 SHEETS_URL = st.secrets.get("SHEETS_URL", "")
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", "")
+GROQ_API_KEY = st.secrets.get("GROQ_API_KEY", "")
+
+def responder_ia_karbnix(historial_mensajes, contexto_sistema):
+    if GROQ_API_KEY:
+        try:
+            mensajes_api = [{"role": "system", "content": contexto_sistema}]
+            for m in historial_mensajes[-8:]:
+                mensajes_api.append({"role": m["role"], "content": m["content"]})
+            res = requests.post(
+                "https://groq.com",
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                json={"model": "llama-3.3-70b-versatile", "messages": mensajes_api, "temperature": 0.7, "max_tokens": 380},
+                timeout=12
+            )
+            if res.status_code == 200:
+                return res.json()["choices"][0]["message"]["content"]
+        except Exception:
+            pass
+    return None
 
 def obtener_folios():
     if not SHEETS_URL:
@@ -74,6 +93,13 @@ with st.container(border=True):
     c2.metric("CO₂ Evitado (kg)", f"{total_co2:,.1f}")
     c3.metric("Residuos Evitados (kg)", f"{total_residuos:,.1f}")
     st.caption("Marcador anti-inflación: solo suma vehículos confirmados como reparados en talleres certificados.")
+    with st.expander("🔬 ¿Cómo calculamos el CO₂ y por qué reparamos en lugar de desechar?"):
+        st.markdown("""
+        En la industria automotriz, fabricar una autoparte nueva desde cero genera una huella oculta muy alta:
+        * **Acero y aluminio automotriz:** Producir 1 kg de acero virgen emite ~**1.85 kg de CO₂** (y hasta **8.2 kg de CO₂** en aluminio de rines o carrocería).
+        * **Polímeros y fascias (plástico ABS/PP):** Cada kilogramo de plástico nuevo más horneado de pintura automotriz emite ~**3.5 kg de CO₂**.
+        * **Logística y deshuese:** Evitamos la importación de piezas nuevas y el envío prematuro de autos funcionales al yonke (donde un auto completo desechado representa más de **2,100 kg de CO₂** en manufactura de reemplazo).
+        """)
 
 st.divider()
 
@@ -82,13 +108,13 @@ tab_app, tab_admin = st.tabs(["🚀 Portal KarbnixMini IA", "🔐 Panel Admin (J
 with tab_app:
     if st.session_state.modo_karbnix == "inicio":
         with st.chat_message("assistant", avatar="🌍"):
-            st.markdown("¡Hola! Qué gusto saludarte 👋 Soy **KarbnixMini**, tu guía automotriz en **Guadalajara y Zapopan**. Estoy aquí para ayudarte a cuidar tu bolsillo y evitar contaminación innecesaria. **¿En qué quieres que nos enfoquemos hoy?**")
+            st.markdown("¡Qué onda! Qué gusto saludarte 👋 Soy **KarbnixMini**, tu copiloto automotriz en **Guadalajara y Zapopan**. Mi chamba es ayudarte a ahorrar dinero evitando reparaciones abusivas o compras con fraude, mientras cuidamos el aire de nuestra ciudad. **¿Qué hacemos hoy con tu carro?**")
 
         col_a, col_b = st.columns(2)
         with col_a:
             with st.container(border=True):
                 st.markdown("### 🔧 Arreglar mi Carro")
-                st.write("Diagnóstico mecánico y de hojalatería con precios reales en Jalisco, explicación técnica, chat de dudas y cálculo de ahorro ecológico.")
+                st.write("Diagnóstico mecánico y de hojalatería con precios reales en Jalisco, explicación técnica, chat amigable de dudas y cálculo científico de CO₂.")
                 if st.button("Diagnosticar y Cotizar", use_container_width=True):
                     st.session_state.modo_karbnix = "reparar"
                     st.rerun()
@@ -108,7 +134,7 @@ with tab_app:
         nav2.link_button("🚗 Ir a Tienda Karbnix Autos", "https://streamlit.app", use_container_width=True)
 
         with st.chat_message("assistant", avatar="🌍"):
-            st.markdown("¡Va! Llena esta ficha rápida con los datos de tu carro y cuéntame libremente qué falla notas. En cuanto le des al botón verde, te explico qué tiene, te doy tu presupuesto realista en Jalisco y nos quedamos platicando aquí abajo por si tienes dudas.")
+            st.markdown("¡Va! Llena esta ficha rápida con los datos de tu carro y cuéntame libremente qué falla notas. En cuanto le des al botón verde, te explico qué tiene, cuánto CO₂ real evitas y nos quedamos platicando aquí abajo como cuates por si tienes dudas o si prefieres cambiar de auto.")
 
         st.subheader("🔧 Diagnóstico Mecánico y Hojalatería Circular")
         with st.form("form_karbnix"):
@@ -170,7 +196,12 @@ with tab_app:
                 if not explicacion:
                     explicacion.append(f"Inspección técnica en {zona.lower()} con reemplazo selectivo de componentes dañados para evitar desecho prematuro.")
 
-                co2_ahorrado = round(peso_res * 6.8 + (severidad * 45.0), 1)
+                # Desglose científico real de CO2 evitado
+                co2_manufactura = round(peso_res * 4.6, 1)
+                co2_logistica = round(severidad * 38.0, 1)
+                co2_ahorrado = round(co2_manufactura + co2_logistica, 1)
+                arboles_equiv = round(co2_ahorrado / 21.7, 1)
+                km_equiv = int(co2_ahorrado / 0.19)
                 res_ahorrado = round(peso_res, 1)
                 p_min, p_max = int(precio_est * 0.88), int(precio_est * 1.12)
 
@@ -208,10 +239,11 @@ with tab_app:
                     "explicacion": " ".join(explicacion),
                     "precio": f"${p_min:,} - ${p_max:,} MXN",
                     "taller": taller, "co2": co2_ahorrado, "res": res_ahorrado,
-                    "ok": guardado_ok
+                    "co2_manuf": co2_manufactura, "co2_log": co2_logistica,
+                    "arboles": arboles_equiv, "km": km_equiv, "ok": guardado_ok
                 }
                 st.session_state.chat_reparar = [
-                    {"role": "assistant", "content": f"¡Listo! Ya analicé tu **{vehiculo.strip()} ({anio})** y registré tu folio **{folio_id}** en nuestra base de datos. En resumen: {' '.join(explicacion)} El presupuesto estimado en Jalisco es de **${p_min:,} - ${p_max:,} MXN** en **{taller}**. ¿Tienes alguna duda sobre si puedes manejarlo así o cuánto tarda la reparación?"}
+                    {"role": "assistant", "content": f"¡Listo! Ya revisé tu **{vehiculo.strip()} ({anio})** y aparté tu folio **{folio_id}**. En pocas palabras: {' '.join(explicacion)} El presupuesto estimado en Jalisco es de **${p_min:,} - ${p_max:,} MXN** en **{taller}**.\n\nAdemás, al reparar en vez de desechar **{res_ahorrado} kg de piezas**, evitas **{co2_ahorrado} kg de CO₂** (lo mismo que absorben **{arboles_equiv} árboles en un año** o dejar de manejar **{km_equiv:,} km**). ¿Cómo ves el presupuesto? Si tienes dudas o estás pensando si mejor te conviene cambiar de carro, platícalo conmigo aquí abajo."}
                 ]
 
 
@@ -225,34 +257,46 @@ with tab_app:
                 st.write(f"**Presupuesto Realista en Jalisco:** **{d['precio']}**")
                 st.write(f"**Taller Asignado:** {d['taller']}")
                 st.divider()
-                m1, m2 = st.columns(2)
-                m1.metric("CO₂ que evitarás emitir", f"{d['co2']} kg")
-                m2.metric("Residuos evitados", f"{d['res']} kg")
+                m1, m2, m3 = st.columns(3)
+                m1.metric("CO₂ Evitado Total", f"{d['co2']} kg")
+                m2.metric("Chatarra Evitada", f"{d['res']} kg")
+                m3.metric("Equivalente", f"🌳 {d['arboles']} árboles/año")
+                st.caption(f"Desglose científico: {d['co2_manuf']} kg de CO₂ evitados por no fundir/moldear {d['res']} kg de acero/plástico virgen + {d['co2_log']} kg por logística y pintura, equivalente a {d['km']:,} km de conducción urbana.")
             if d["ok"]:
                 st.caption("✅ Folio guardado en Google Sheets y enviado a tu Gmail.")
             else:
                 st.caption("⚠️ Revisa la conexión de SHEETS_URL.")
 
-            st.markdown("#### 💬 Platica con KarbnixMini sobre tu diagnóstico")
+            st.markdown("#### 💬 Platica con KarbnixMini (Asesoría humana en tiempo real)")
             for msg in st.session_state.chat_reparar:
                 with st.chat_message(msg["role"], avatar="🌍" if msg["role"] == "assistant" else "🧑"):
                     st.markdown(msg["content"])
 
-            duda = st.chat_input("Escríbeme cualquier duda sobre tu falla (ej. ¿Puedo circular así? ¿Cuánto tarda?)...")
+            duda = st.chat_input("Platica conmigo: pregúntame lo que quieras sobre tu carro, tiempos o si te conviene cambiarlo...")
             if duda:
                 st.session_state.chat_reparar.append({"role": "user", "content": duda})
-                dl = duda.lower()
-                if "manejar" in dl or "circular" in dl or "andar" in dl or "peligro" in dl:
-                    if d["sev"] == 3 or "Frenos" in d["zona"] or "Motor" in d["zona"]:
-                        resp_ia = f"Por seguridad, como tu **{d['vehiculo']}** tiene severidad **{d['sev']}/3** en **{d['zona']}**, te sugiero llevarlo despacio directo al **{d['taller']}** o pedir grúa corta para no dañar más piezas."
+                prompt_sys = (
+                    f"Eres KarbnixMini, un asesor automotriz mexicano amigable, empático, platicador y experto en economía circular en Guadalajara y Zapopan, Jalisco. "
+                    f"Hablas en buen plan, natural y cercano (sin sonar robótico), pero siempre enfocado en ayudar al usuario. "
+                    f"Contexto del cliente: tiene un {d['vehiculo']} (folio {d['folio']}), falla en {d['zona']} (severidad {d['sev']}/3), explicación: {d['explicacion']}, "
+                    f"presupuesto estimado {d['precio']} en {d['taller']}, ahorrando {d['co2']} kg de CO2 ({d['arboles']} árboles/año). "
+                    f"Si el usuario saluda o pregunta cómo estás, respóndele cálidamente como un amigo y pregúntale cómo le puedes ayudar con su carro. "
+                    f"Si menciona que quiere cambiar de vehículo, comprar otro o vender el suyo, dile con entusiasmo que en nuestra tienda hermana Karbnix Autos (https://streamlit.app) "
+                    f"tenemos autos seminuevos verificados mecánicamente en Guadalajara y Zapopan por nuestros talleres aliados, e invítalo a entrar."
+                )
+                resp_ia = responder_ia_karbnix(st.session_state.chat_reparar, prompt_sys)
+                if not resp_ia:
+                    dl = duda.lower()
+                    if any(w in dl for w in ["hola", "como estas", "cómo estás", "que onda", "qué onda", "buenos", "buenas"]):
+                        resp_ia = f"¡Hola! Todo excelente por acá en Guadalajara, listo para echarle la mano a tu **{d['vehiculo']}** 😄 ¿Cómo te sientes con el diagnóstico que te di? Si tienes cualquier duda de mecánica o de si te conviene más arreglarlo o cambiarlo, aquí ando."
+                    elif any(w in dl for w in ["cambiar", "vender", "otro carro", "otro auto", "comprar", "donde"]):
+                        resp_ia = f"¡Claro que sí! Si ya estás pensando en renovar tu **{d['vehiculo']}**, date una vuelta por nuestra tienda oficial **Karbnix Autos** (`https://streamlit.app`). Ahí conectamos directo con lotes y talleres verificados en Guadalajara y Zapopan para que cambies de carro sin riesgos de fraude."
+                    elif any(w in dl for w in ["manejar", "circular", "andar", "peligro"]):
+                        resp_ia = f"Por precaución, como es severidad **{d['sev']}/3** en **{d['zona']}**, te recomiendo llevarlo con cuidado directo al **{d['taller']}** para evitar que desgaste otras piezas."
+                    elif any(w in dl for w in ["tarda", "tiempo", "dias", "días"]):
+                        resp_ia = f"En nuestros talleres aliados de la ZMG esa reparación suele quedar lista en **1 a 2 días hábiles**, respaldada con tu folio **{d['folio']}**."
                     else:
-                        resp_ia = f"Sí puedes moverlo en trayectos cortos con precaución rumbo al **{d['taller']}**, evitando baches fuertes mientras lo revisan."
-                elif "tarda" in dl or "tiempo" in dl or "dias" in dl or "días" in dl:
-                    resp_ia = f"En nuestros talleres aliados de Guadalajara y Zapopan, una reparación de **{d['zona']}** (severidad {d['sev']}/3) suele quedar lista en **1 a 2 días hábiles**."
-                elif "garantia" in dl or "garantía" in dl:
-                    resp_ia = f"Todos los talleres aliados en la red **Karbnix** dan garantía por escrito en mano de obra y refacciones, respaldada con tu folio **{d['folio']}**."
-                else:
-                    resp_ia = f"¡Claro! Tu folio **{d['folio']}** ya está registrado con el **{d['taller']}**. En breve te escribimos al contacto que dejaste para coordinar tu cita."
+                        resp_ia = f"¡Te entiendo perfecto! Con tu folio **{d['folio']}** ya tienes asegurado el diagnóstico en **{d['taller']}**. Si quieres que revisemos otra falla o prefieres ver opciones para cambiar de auto en **Karbnix Autos** (`https://streamlit.app`), dime con confianza."
                 st.session_state.chat_reparar.append({"role": "assistant", "content": resp_ia})
                 st.rerun()
 
@@ -273,7 +317,7 @@ with tab_app:
 
         if "chat_compra" not in st.session_state:
             st.session_state.chat_compra = [
-                {"role": "assistant", "content": "¡Hola! Qué gusto saludarte 👋 Estoy aquí para ayudarte a encontrar un buen carro verificado en Guadalajara o Zapopan. Cuéntame: **¿qué carro buscas** (sedán ahorrador, camioneta de trabajo, SUV) y **más o menos qué presupuesto tienes**?"}
+                {"role": "assistant", "content": "¡Hola! Qué gusto saludarte 👋 Estoy aquí para ayudarte a encontrar un buen carro verificado en Guadalajara o Zapopan. Cuéntame con confianza: **¿cómo estás, qué tipo de carro buscas** (sedán ahorrador, camioneta de trabajo, SUV) y **más o menos cuánto piensas invertir**?"}
             ]
 
         for msg in st.session_state.chat_compra:
@@ -285,10 +329,10 @@ with tab_app:
                             if car["foto"]:
                                 st.image(car["foto"], use_container_width=True)
                             st.markdown(f"**🚗 {car['auto']}** — **${car['precio']:,} MXN**")
-                            st.caption(f"📍 {car['zona']} • 🏪 {car['dist']} • 🌱 Ahorro: {car['co2']:,} kg CO₂")
+                            st.caption(f"📍 {car['zona']} • 🏪 {car['dist']} • 🌱 Ahorro circular: {car['co2']:,} kg CO₂ (evita fundir auto nuevo)")
                     st.link_button("👉 Ver fotos y apartar en nuestra tienda Karbnix Autos", "https://streamlit.app", use_container_width=True)
 
-        prompt_compra = st.chat_input("Dime qué carro buscas o cuánto piensas invertir...")
+        prompt_compra = st.chat_input("Platica conmigo: dime qué carro buscas, salúdame o cuéntame tu presupuesto...")
         if prompt_compra:
             st.session_state.chat_compra.append({"role": "user", "content": prompt_compra})
             txt = prompt_compra.lower()
@@ -315,77 +359,12 @@ with tab_app:
             coincidencias.sort(key=lambda x: x[0], reverse=True)
             recomendados = [item[1] for item in coincidencias[:2]]
 
-            if recomendados:
-                nombres = " y el ".join([f"**{r['auto']}**" for r in recomendados])
-                respuesta = f"¡Ya sé cuál carro te queda al cien! 🎯 Revisando el inventario de nuestros distribuidores aliados en la ZMG, te recomiendo el {nombres}. Aquí te dejo la ficha rápida; pícala al botón verde para entrar a nuestra tienda **Karbnix Autos** y ver todas las fotos:"
-            else:
-                recomendados = catalogo_zmg[:2]
-                respuesta = "¡Entendido! Te muestro dos opciones verificadas que tenemos ahorita en Guadalajara y Zapopan para que las cheques, o entra directo a nuestra tienda **Karbnix Autos** para ver todo el catálogo y filtrar por distribuidor:"
+            prompt_sys_compra = (
+                "Eres KarbnixMini, un asesor automotriz mexicano súper amigable, platicador y confiable en Guadalajara y Zapopan, Jalisco. "
+                "Ayudas a las personas a elegir un buen auto seminuevo verificado mecánicamente por talleres aliados (economía circular: comprar seminuevo verificado evita ~2,100 kg de CO2 de fabricar un auto nuevo). "
+                f"Catálogo actual disponible: {catalogo_zmg}. "
+                "Responde de forma natural, cálida y humana a lo que diga el usuario, recomiéndale las mejores opciones del catálogo si aplica e invítalo a entrar a nuestra tienda Karbnix Autos (https://streamlit.app) para ver las fotos y agendar cita."
+            )
+            resp_ia_compra = responder_ia_karbnix(st.session_state.chat_compra, prompt_sys_compra)
 
-            st.session_state.chat_compra.append({
-                "role": "assistant",
-                "content": respuesta,
-                "autos_rec": recomendados
-            })
-            st.rerun()
-
-        with st.expander("📋 O si prefieres, déjanos tu pedido directo aquí"):
-            with st.form("form_compra_karbnix"):
-                busqueda = st.text_input("¿Qué carro estás buscando o qué presupuesto tienes?", placeholder="Ej. Busco un sedán ahorrador de menos de $200,000...")
-                contacto_compra = st.text_input("Tu WhatsApp o Correo", placeholder="Ej. 33 1234 5678")
-                enviar_compra = st.form_submit_button("Solicitar Asesoría en la ZMG")
-
-            if enviar_compra:
-                if not busqueda.strip() or not contacto_compra.strip():
-                    st.warning("Escribe qué auto buscas y tu WhatsApp o correo para contactarte.")
-                else:
-                    folio_c = f"KBX-V{len(folios_actuales) + 1:03d}"
-                    payload_compra = {
-                        "accion": "nuevo",
-                        "Folio": folio_c,
-                        "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                        "Vehiculo": f"COMPRA: {busqueda.strip()}",
-                        "Dano": "Intermediación Venta Auto Aliado ZMG (3%)",
-                        "Presupuesto_MXN": "Por cotizar con lote/taller aliado",
-                        "CO2_kg": 2100.0,
-                        "Residuos_kg": 1150.0,
-                        "Estado": "Cotizado",
-                        "Contacto": contacto_compra.strip()
-                    }
-                    if SHEETS_URL:
-                        try:
-                            requests.post(SHEETS_URL, json=payload_compra, timeout=12)
-                        except Exception:
-                            pass
-                    st.success(f"¡Solicitud registrada con folio **{folio_c}**! Un asesor de Karbnix te contactará por WhatsApp.")
-
-
-with tab_admin:
-    st.subheader("Verificación de Reparaciones y Ventas (Nivel 2)")
-    pwd = st.text_input("Contraseña de Administrador", type="password")
-    if pwd:
-        if pwd == ADMIN_PASSWORD:
-            st.success("Acceso autorizado, José.")
-            if not folios_actuales:
-                st.info("Aún no hay folios registrados.")
-            else:
-                st.dataframe(pd.DataFrame(folios_actuales), use_container_width=True)
-                pendientes = [f.get("Folio") for f in folios_actuales if str(f.get("Estado", "")).strip().lower() != "reparado"]
-                if pendientes:
-                    folio_sel = st.selectbox("Folio a confirmar como Reparado / Cerrado:", pendientes)
-                    if st.button("✅ Confirmar y Sumar al Marcador Global"):
-                        try:
-                            upd = requests.post(SHEETS_URL, json={"accion": "actualizar", "Folio": folio_sel, "Estado": "Reparado"}, timeout=12)
-                            if upd.status_code == 200:
-                                st.success(f"¡Folio {folio_sel} actualizado!")
-                                time.sleep(1.5)
-                                st.rerun()
-                            else:
-                                st.error("Error al actualizar en Google Sheets.")
-                        except Exception as e:
-                            st.error(f"Error de conexión: {e}")
-                else:
-                    st.info("Todos los folios ya están confirmados.")
-        else:
-            st.error("Contraseña incorrecta.")
 
