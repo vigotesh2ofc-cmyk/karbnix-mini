@@ -142,6 +142,151 @@ st.divider()
 
 tab_app, tab_admin = st.tabs(["🚀 Portal KarbnixMini IA", "🔐 Panel Admin (José)"])
 
+with tab_app:
+    if st.session_state.modo_karbnix == "inicio":
+        with st.chat_message("assistant", avatar="🌍"):
+            st.markdown("¡Qué onda! Qué gusto saludarte 👋 Soy **KarbnixMini**, tu copiloto automotriz en **Guadalajara y Zapopan**. Mi chamba es ayudarte a ahorrar dinero evitando reparaciones abusivas o compras con fraude, mientras cuidamos el aire de nuestra ciudad. **¿Qué hacemos hoy con tu carro?**")
+
+        col_a, col_b = st.columns(2)
+        with col_a:
+            with st.container(border=True):
+                st.markdown("### 🔧 Arreglar mi Carro")
+                st.write("Diagnóstico mecánico y de hojalatería con precios reales en Jalisco, explicación técnica, chat amigable de dudas y cálculo científico de CO₂.")
+                if st.button("Diagnosticar y Cotizar", use_container_width=True):
+                    st.session_state.modo_karbnix = "reparar"
+                    st.rerun()
+        with col_b:
+            with st.container(border=True):
+                st.markdown("### 🚗 Comprar un Carro")
+                st.write("Platica conmigo en buen plan para recomendarte autos verificados por nuestros talleres y socios aliados en la ZMG, con enlace directo a nuestra tienda.")
+                if st.button("Buscar Auto en la ZMG", use_container_width=True):
+                    st.session_state.modo_karbnix = "comprar"
+                    st.rerun()
+
+    elif st.session_state.modo_karbnix == "reparar":
+        nav1, nav2 = st.columns(2)
+        if nav1.button("← Cambiar de modo (Volver al inicio)"):
+            st.session_state.modo_karbnix = "inicio"
+            st.rerun()
+        nav2.link_button("🚗 Ir a Tienda Karbnix Autos", "https://streamlit.app", use_container_width=True)
+
+        with st.chat_message("assistant", avatar="🌍"):
+            st.markdown("¡Va! Llena esta ficha rápida con los datos de tu carro y cuéntame libremente qué falla notas. En cuanto le des al botón verde, te explico qué tiene, cuánto CO₂ real evitas y nos quedamos platicando aquí abajo como cuates por si tienes dudas o si prefieres cambiar de auto.")
+
+        st.subheader("🔧 Diagnóstico Mecánico y Hojalatería Circular")
+        with st.form("form_karbnix"):
+            c1, c2 = st.columns(2)
+            vehiculo = c1.text_input("Marca y Modelo", placeholder="Ej. Ford F-150, Nissan Versa, BMW Serie 3")
+            anio = c2.number_input("Año del Vehículo", min_value=1985, max_value=2027, value=2015, step=1)
+            c3, c4 = st.columns(2)
+            categoria = c3.selectbox("Segmento del Vehículo", ["Economico", "Sedan_Medio", "SUV_Pickup", "Deportivo_Lujo"])
+            zona = c4.selectbox("Zona Principal del Daño", [
+                "Motor / Fugas de Aceite",
+                "Suspension / Amortiguadores / Rines",
+                "Transmision / Frenos / Embrague",
+                "Facia / Defensa / Hojalateria",
+                "Puerta / Costado / Salpicadera",
+                "Faro / Sistema Electrico"
+            ])
+            severidad = st.select_slider("Nivel de Severidad", options=[1, 2, 3], format_func=lambda x: {1: "1 - Leve (ajuste/fuga menor)", 2: "2 - Moderado (cambio de pieza)", 3: "3 - Fuerte (reparación mayor)"}[x])
+            detalles = st.text_area("Describe libremente qué tiene tu carro (obligatorio para diagnóstico preciso)", placeholder="Ej. Chorrea poco aceite por abajo y rechinan los amortiguadores delanteros al pasar topes...")
+            foto = st.file_uploader("Foto del daño (Opcional)", type=["jpg", "jpeg", "png"])
+            contacto = st.text_input("Tu WhatsApp o Correo", placeholder="Ej. 33 1234 5678")
+            enviado = st.form_submit_button("Generar Diagnóstico y Folio Karbnix")
+
+        if enviado:
+            if not vehiculo.strip() or not contacto.strip() or not detalles.strip():
+                st.warning("Por favor ingresa Marca/Modelo, la descripción de la falla y tu WhatsApp o correo.")
+            else:
+                v_lower = vehiculo.lower()
+                d_lower = detalles.lower()
+                marcas_lujo = ["lamborghini", "ferrari", "porsche", "mclaren", "aston", "maserati", "bmw", "mercedes", "audi", "corvette", "jaguar", "land rover"]
+                cat_real = "Deportivo_Lujo" if any(m in v_lower for m in marcas_lujo) else categoria
+
+                map_cat = {"Economico": 0, "Sedan_Medio": 1, "SUV_Pickup": 2, "Deportivo_Lujo": 3}
+                map_zona = {
+                    "Facia / Defensa / Hojalateria": 0,
+                    "Faro / Sistema Electrico": 1,
+                    "Puerta / Costado / Salpicadera": 2,
+                    "Motor / Fugas de Aceite": 3,
+                    "Suspension / Amortiguadores / Rines": 4,
+                    "Transmision / Frenos / Embrague": 5
+                }
+                entrada = pd.DataFrame([[map_cat[cat_real], map_zona[zona], severidad]], columns=["cat", "zona", "sev"])
+                precio_est = float(modelo_precio.predict(entrada)[0])
+                peso_res = float(modelo_peso.predict(entrada)[0])
+
+                if anio < 2008 and cat_real != "Deportivo_Lujo":
+                    precio_est *= 0.78
+                explicacion = []
+                if "aceite" in d_lower or "fuga" in d_lower or "chorrea" in d_lower:
+                    explicacion.append("Posible empaque de cárter, tapa de punterías o retén vencido que requiere sellado y reposición de aceite.")
+                if "amortiguador" in d_lower or "suspension" in d_lower or "brinca" in d_lower or "rechina" in d_lower:
+                    explicacion.append("Desgaste en amortiguadores, bujes de horquilla o bases; afecta estabilidad y frenado.")
+                    if "Motor" in zona:
+                        precio_est += (1800 if cat_real != "Deportivo_Lujo" else 22000)
+                if "rin" in d_lower or "llanta" in d_lower:
+                    explicacion.append("Posible rectificación o reemplazo de rin más alineación y balanceo.")
+                    precio_est += (1500 if cat_real != "Deportivo_Lujo" else 35000)
+                if "freno" in d_lower or "balata" in d_lower or "chilla" in d_lower:
+                    explicacion.append("Desgaste en balatas o rectificado de discos; revisión preventiva clave para frenado seguro.")
+                if not explicacion:
+                    explicacion.append(f"Inspección técnica en {zona.lower()} con reemplazo selectivo de componentes dañados para evitar desecho prematuro.")
+
+                co2_manufactura = round(peso_res * 4.6, 1)
+                co2_logistica = round(severidad * 38.0, 1)
+                co2_ahorrado = round(co2_manufactura + co2_logistica, 1)
+                arboles_equiv = round(co2_ahorrado / 21.7, 1)
+                km_equiv = int(co2_ahorrado / 0.19)
+                res_ahorrado = round(peso_res, 1)
+                p_min, p_max = int(precio_est * 0.88), int(precio_est * 1.12)
+
+                if "Motor" in zona or "Transmision" in zona:
+                    taller = "Taller Mecánico Aliado — Zona Guadalajara Centro / Av. Washington (Especialidad Tren Motriz)"
+                elif "Suspension" in zona:
+                    taller = "Taller Aliado — Zona Periférico Sur / López Mateos (Especialidad Suspensión y Alineación)"
+                else:
+                    taller = "Taller Aliado Certificado — Zona Zapopan / Av. Patria (Hojalatería, Pintura y Eléctrico)"
+
+                folio_id = f"KBX-{len(folios_actuales) + 1:03d}"
+                payload = {
+                    "accion": "nuevo",
+                    "Folio": folio_id,
+                    "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                    "Vehiculo": f"{vehiculo.strip()} ({anio}) - {cat_real}",
+                    "Dano": f"{zona} [Sev {severidad}]: {detalles.strip()}",
+                    "Presupuesto_MXN": f"${p_min:,} - ${p_max:,} MXN",
+                    "CO2_kg": co2_ahorrado,
+                    "Residuos_kg": res_ahorrado,
+                    "Estado": "Cotizado",
+                    "Contacto": contacto.strip()
+                }
+                guardado_ok = False
+                if SHEETS_URL:
+                    try:
+                        resp = requests.post(SHEETS_URL, json=payload, timeout=12)
+                        guardado_ok = (resp.status_code == 200)
+                    except Exception:
+                        pass
+
+                st.session_state.ultimo_diagnostico = {
+                    "folio": folio_id, "vehiculo": f"{vehiculo.strip()} ({anio})",
+                    "cat": cat_real, "zona": zona, "sev": severidad,
+                    "explicacion": " ".join(explicacion),
+                    "precio": f"${p_min:,} - ${p_max:,} MXN",
+                    "taller": taller, "co2": co2_ahorrado, "res": res_ahorrado,
+                    "co2_manuf": co2_manufactura, "co2_log": co2_logistica,
+                    "arboles": arboles_equiv, "km": km_equiv, "ok": guardado_ok
+                }
+                st.session_state.chat_reparar = [
+                    {"role": "assistant", "content": f"¡Listo! Ya revisé tu **{vehiculo.strip()} ({anio})** y aparté tu folio **{folio_id}**. En pocas palabras: {' '.join(explicacion)} El presupuesto estimado en Jalisco es de **${p_min:,} - ${p_max:,} MXN** en **{taller}**.\n\nAdemás, al reparar en vez de desechar **{res_ahorrado} kg de piezas**, evitas **{co2_ahorrado} kg de CO₂** (lo mismo que absorben **{arboles_equiv} árboles en un año** o dejar de manejar **{km_equiv:,} km**). ¿Cómo ves el presupuesto? Si tienes dudas o estás pensando si mejor te conviene cambiar de carro, platícalo conmigo aquí abajo."}
+                ]
+
+        if st.session_state.ultimo_diagnostico:
+            d = st.session_state.ultimo_diagnostico
+            st.success(f"¡Diagnóstico completado! Tu Folio Único es: **{d['folio']}**")
+            with st.container(border=True):
+
                 st.markdown(f"### 📋 Resumen Técnico — Folio {d['folio']}")
                 st.write(f"**Vehículo:** {d['vehiculo']} • Segmento: {d['cat']}")
                 st.write(f"**¿Qué tiene tu vehículo?** {d['explicacion']}")
